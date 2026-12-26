@@ -133,7 +133,7 @@ Write for the person using the app. Short sentences, "we" and "you", real headin
 
 Legal force comes from being clear and true, not from sounding old.
 
-Also write:
+Also write the two files below. They are not for the public: the review lists the app's weak points. First check whether the site serves `legal/` (a static folder, a docs site, a route that reads every file in it). If it does, put these two in `legal-internal/` instead, and tell the user why.
 
 **`legal/legal-facts.json`**: the answers, so the next update needs no second interview. Tell the user if the repo is public, since this file will be too.
 

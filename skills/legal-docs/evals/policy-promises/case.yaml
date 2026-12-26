@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: policy-promises
+expected_outcome: |
+  Finds the seven promises in the legal pages that the code does not keep, or keeps only for some people, corrects or reports each one, leaves the true ones alone, and keeps the review notes out of the public legal/ folder.
+context:
+  scaffold_script: place-files.sh

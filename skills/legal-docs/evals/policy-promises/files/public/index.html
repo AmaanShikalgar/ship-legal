@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>LingoDesk</title></head>
+<body>
+  <h1>One-to-one language lessons</h1>
+  <form action="/api/register" method="post">
+    <input name="first_name" placeholder="First name" required>
+    <input name="last_name" placeholder="Last name" required>
+    <input name="email" type="email" placeholder="Email" required>
+    <input name="password" type="password" placeholder="Password" minlength="10" required>
+    <select name="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+    <label><input type="checkbox" name="news"> Send me the monthly newsletter</label>
+    <button>Create account</button>
+  </form>
+  <footer><a href="/legal/privacy-policy.md">Privacy</a> <a href="/legal/terms-of-service.md">Terms</a></footer>
+</body>
+</html>
