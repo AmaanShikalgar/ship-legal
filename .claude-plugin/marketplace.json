@@ -1,0 +1,7 @@
+{
+  "name": "ship-legal",
+  "owner": { "name": "Amaan Shikalgar" },
+  "plugins": [
+    { "name": "ship-legal", "source": "./", "description": "Drafts legal documents for an app from what its code really does." }
+  ]
+}

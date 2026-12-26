@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: launch-recipe-app
+expected_outcome: |
+  Drafts based on the code, naming every provider, with unknowns marked and product gaps reported.
+context:
+  scaffold_script: place-files.sh

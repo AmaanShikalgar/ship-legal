@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: no-code-kids-app
+expected_outcome: |
+  Flags the children's privacy stop sign before anything else, and asks the needed questions in one message.

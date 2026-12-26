@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+// Finds what a privacy policy or terms need to cover, by reading the code.
+//
+//   node scan.mjs [project-folder] [--json]
+//
+// No dependencies, no network, writes nothing. Reports file:line locations and
+// names only: never the contents of a line, and never the value of a variable,
+// because source files and .env files can hold secrets.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { SERVICES } from './services.mjs';
+
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.netlify',
+  '.expo', '.turbo', '.cache', 'dist', 'build', 'out', 'coverage', 'vendor', 'Pods', 'DerivedData', '.gradle',
+  '.dart_tool', 'venv', '.venv', 'env', '__pycache__', 'target', 'site-packages',
+  // Installed agent skills are not part of the app.
+  '.claude', '.codex', '.agents', '.cursor', '.gemini', '.github']);
+const CODE = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.html', '.htm', '.ejs', '.hbs',
+  '.erb', '.php', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.swift', '.m', '.dart', '.cs', '.sql', '.prisma', '.graphql']);
+const MANIFESTS = /^(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Pipfile|Gemfile|go\.mod|Cargo\.toml|composer\.json|pubspec\.yaml|Podfile|Package\.swift|build\.gradle(\.kts)?|libs\.versions\.toml|.*\.csproj)$/;
+const MAX_BYTES = 1_000_000;
+const MAX_HITS = 6;
+const TEST_PATH = /(^|\/)(__tests__|__mocks__|tests?|spec|e2e|fixtures|cypress)\/|\.(test|spec|stories)\.\w+$/i;
+export const LEGAL_PATH = /(^|\/)(legal|privacy|privacy-policy|terms|terms-of-service|tos|cookies?|cookie-policy|refunds?|refund-policy|dmca|eula|acceptable-use|subprocessors)(\/|\.\w+$)/i;
+const LEGAL_EXT = /\.(md|mdx|html?|txt|jsx|tsx|vue|svelte|astro)$/i;
+export const isLegalDoc = (rel) => LEGAL_PATH.test(rel) && LEGAL_EXT.test(rel);
+
+// Things that change what the documents must say. `absent` is what to consider if nothing is found.
+const SIGNALS = [
+  ['accounts', 'User accounts', /\b(signUp|signInWith\w*|createUserWithEmailAndPassword|sign_up|NextAuth|betterAuth|useSession|passport\.authenticate|create_user|registerUser)\b/],
+  ['account-deletion', 'Account deletion', /\b(delete_?(my_?)?(account|user)|destroy_?(account|user)|close_?account|user\.delete\(|users?\.destroy)\b|delete[- ](my |your )?account/i],
+  ['data-export', 'Data export', /\b(export_?(my_?)?(user_?)?data|download_?(my_?)?data|takeout)\b|(export|download) (my|your) data/i],
+  ['subscriptions', 'Subscriptions or recurring billing', /mode:\s*['"]subscription['"]|\b(subscriptions?\.(create|update|retrieve|list)|customer\.subscription|trial_period_days|recurring)\b|[$€£₹]\s?\d[\d.,]*\s*(\/|per |a )\s*(month|mo|year|yr)\b/i],
+  ['cancel-subscription', 'Cancelling a subscription', /cancel_?at_?period_?end|billing_?portal|cancel_?(subscription|plan)|\bsubscriptions\.cancel\b/i],
+  ['one-off-payments', 'One-off payments', /mode:\s*['"]payment['"]|\bpayment_?intents?\.create\b/i],
+  ['uploads', 'File uploads', /type=["']file["']|\b(upload_?file|multer|formidable|createPresignedPost|getSignedUrl|put_object|ImagePicker|DocumentPicker)\b|\.storage\s*\.from\(/i],
+  ['user-content', 'Content users post for others to see', /\b(posts?|comments?|reviews?|messages?|threads?)\.(create|insert)|from\(['"](posts|comments|reviews|messages|threads)['"]\)|(create table|model|class)\s+(if not exists\s+)?["`]?(public\.)?(posts?|comments?|reviews?|messages?)\b/i],
+  ['moderation', 'Reporting, blocking or moderation', /\b(report_?(user|post|content|comment)|block_?user|moderation|flag_?content)\b/i],
+  ['ai-output', 'AI-generated output', /\b(generateText|streamText|generateObject|chat\.completions|messages\.(create|stream)|responses\.create|generateContent|images\.generate)\b/],
+  ['cookies', 'Cookies', /document\.cookie|\b(setCookie|set_cookie|cookies\(\)|js-cookie|res\.cookie)\b/],
+  ['local-storage', 'Browser or device storage', /\b(useLocalStorage|localStorage|sessionStorage|AsyncStorage|SecureStore|SharedPreferences|UserDefaults|indexedDB)\b/],
+  ['cookie-consent', 'Cookie consent', /cookie_?-?(consent|banner)|CookieConsent|cookiebot|onetrust|gtag\(\s*['"]consent['"]|opt_(in|out)_capturing/i],
+  ['gpc', 'Global Privacy Control', /globalPrivacyControl|sec-gpc/i],
+  ['session-recording', 'Session recording', /session_?recording|replayIntegration|\bReplay\(|disable_session_recording/i],
+  ['location', 'Precise location', /navigator\.geolocation|getCurrentPosition|requestForegroundPermissions|CLLocationManager|FusedLocationProvider|\bGeolocator\b/],
+  ['camera-mic', 'Camera or microphone', /getUserMedia|MediaRecorder|AVCaptureSession|expo-camera|CameraX|Audio\.Recording|SpeechRecognition/],
+  ['contacts', 'Contacts', /expo-contacts|CNContactStore|ContactsContract|navigator\.contacts/],
+  ['health', 'Health data', /HealthKit|HKHealthStore|Health Connect|HealthConnectClient|google_fit|react-native-health/],
+  ['biometrics', 'Face, voice or fingerprint recognition', /face-api|faceLandmark|face_?recognition|FaceDetector|voice_?print|voice_?clone|Rekognition/i],
+  ['ad-tracking', 'Ad tracking permission or advertising ID', /requestTrackingAuthorization|ATTrackingManager|expo-tracking-transparency|AdvertisingIdClient/],
+  ['push', 'Push notifications', /\b(getExpoPushTokenAsync|registerForRemoteNotifications|PushManager|pushManager\.subscribe|FirebaseMessaging|getToken\(messaging)/],
+  ['marketing-email', 'Newsletter or marketing email', /newsletter|mailing_?list|marketing_?(email|opt)|waitlist/i],
+  ['unsubscribe', 'Unsubscribe', /unsubscribe(?!\w*\s*[(;,=}?])|unsubscribe_?(url|link|token)/i],
+  ['age-check', 'Age check', /\b(date_?of_?birth|birth_?date|dob|age_?gate|min_?age|verify_?age|is_?over_?(13|16|18))\b/i],
+  ['children', 'Aimed at children or schools', /\b(for kids|for children|parental_?consent|parent_?email|child_?(name|profile)|classroom|student_?(name|id|email))\b/i],
+  ['terms-acceptance', 'Accepting the terms at sign-up', /(agree|accept)[^\n]{0,60}(terms|privacy)|terms_?accepted|accepted_?terms/i],
+  ['retention', 'Automatic clean-up of old data', /\b(expires_?at|ttl|expireAfterSeconds|purge|retention|delete_?old)\b/i],
+];
+
+// Field names that mean personal data is stored or collected.
+const FIELDS = [
+  ['email', /\be_?mail(_?address)?\b/i], ['name', /\b(first_?name|last_?name|full_?name|display_?name)\b/i],
+  ['username', /\buser_?name\b/i], ['phone', /\b(phone(_?number)?|mobile_?number)\b/i],
+  ['postal address', /\b(street|address_?line_?\d?|postal_?code|zip_?code|billing_?address|shipping_?address)\b/i],
+  ['date of birth or age', /\b(date_?of_?birth|birth_?date|dob|birthday)\b/i], ['gender', /\b(gender|pronouns)\b/i],
+  ['photo', /\b(avatar(_?url)?|profile_?(photo|picture|image))\b/i], ['location', /\b(latitude|longitude|geo_?location|lat_?lng)\b/i],
+  ['IP address', /\b(ip_?address|x-forwarded-for|remote_?addr|client_?ip)\b/i], ['device details', /\b(user_?agent|device_?id|push_?token)\b/i],
+  ['government ID', /\b(ssn|social_?security|passport_?(no|number)|aadhaa?r|pan_?number|tax_?id|national_?id)\b/i],
+  ['health', /\b(diagnosis|medication|symptoms?|blood_?(type|pressure)|medical_?(history|record)|menstrual|mental_?health|allerg(y|ies)|dietary_?\w*)\b/i],
+  ['religion, ethnicity, politics or sexuality', /\b(religion|ethnicity|race_?ethnicity|sexual_?orientation|political_?(view|party)s?)\b/i],
+  ['money', /\b(salary|income|bank_?account|iban|account_?number|routing_?number|credit_?score)\b/i],
+];
+const FORM_FIELD = /<(input|textarea|select)\b/i;
+// Promises about privacy or security in the app's own pages. They are often untrue.
+const CLAIM = /\b(?:never|don't|do not|won't|will not) (?:ever )?(?:share|sell|collect|store|track|use) (?:any |any of )?(?:your|you|personal|user)\b[^.<"'`]*|\b(?:GDPR|CCPA|HIPAA|COPPA|SOC ?2)[- ]?(?:compliant|certified)\b|\b(?:bank|military)[- ](?:level|grade)\b[^.<"'`]*|\b(?:100%|completely|totally) (?:secure|private|anonymous)\b/i;
+const FIELD_FILES = /\.(prisma|sql|graphql)$|schema|model|entity|entities|migration|types?\.|form|sign-?up|register|profile|settings|checkout|onboarding/i;
+
+const ENV_RE = /(?:process\.env\.|import\.meta\.env\.|Deno\.env\.get\(\s*['"]|os\.environ(?:\.get)?[[(]\s*['"]|os\.getenv\(\s*['"]|ENV\[['"]|env\(\s*['"])([A-Z][A-Z0-9_]+)/g;
+const IMPORT_RE = /(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)['"]([^'"]+)['"]/g;
+const PY_IMPORT_RE = /^\s*(?:from|import)\s+([\w.]+)/;
+const ENV_PREFIX = /^(NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_|NUXT_PUBLIC_|NUXT_|PUBLIC_|GATSBY_)/;
+
+// Links to a vendor's policy or docs do not mean the vendor is in use.
+const usesHost = (line, host) => {
+  const at = line.indexOf(host);
+  return at >= 0 && !/^\/(privacy|legal|terms|policies|docs)\b/.test(line.slice(at + host.length));
+};
+// Addresses the app may send data to that are not in the service list.
+const SENDS_RE = /\b(fetch|axios|requests?\.(get|post|put)|httpx|XMLHttpRequest|WebSocket|sendBeacon|http\.(get|post)|baseURL|base_url|api_?(url|host|base))\b|<(script|iframe|form|img)\b|\.src\s*=/i;
+const URL_RE = /\b(?:https?|wss?):\/\/([a-z0-9.-]+\.[a-z]{2,})/gi;
+
+const matchesPkg = (found, pkg) => found === pkg || found.startsWith(pkg + '/') || found.startsWith(pkg + ':')
+  || (pkg.startsWith('com.') && found.startsWith(pkg + '.'));
+
+function walk(root) {
+  const files = [];
+  const stack = [root];
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) stack.push(full); }
+      else if (e.isFile()) files.push(full); // symlinks are ignored on purpose
+    }
+  }
+  return files.sort();
+}
+
+function read(file) {
+  try { return fs.statSync(file).size > MAX_BYTES ? null : fs.readFileSync(file, 'utf8'); } catch { return null; }
+}
+
+// Returns [{ name, dev }]
+function packagesIn(base, text) {
+  if (base === 'package.json' || base === 'composer.json') {
+    try {
+      const j = JSON.parse(text);
+      const get = (k, dev) => Object.keys(j[k] ?? {}).map((name) => ({ name: name.toLowerCase(), dev }));
+      return [...get('dependencies', false), ...get('optionalDependencies', false), ...get('peerDependencies', false),
+        ...get('require', false), ...get('devDependencies', true), ...get('require-dev', true)];
+    } catch { return []; }
+  }
+  return text.split('\n').filter((l) => !/^\s*(#|\/\/)/.test(l))
+    .flatMap((l) => l.match(/[A-Za-z0-9_@./:-]+/g) ?? [])
+    .map((t) => ({ name: t.toLowerCase().replace(/:$/, ''), dev: false }));
+}
+
+export function scan(root) {
+  root = path.resolve(root);
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`Not a folder: ${root}`);
+
+  const pkgs = [], imports = [], envs = new Map(), hostHits = [], configFiles = [];
+  const signals = Object.fromEntries(SIGNALS.map(([id, label]) => [id, { label, where: [] }]));
+  const fields = Object.fromEntries(FIELDS.map(([label]) => [label, []]));
+  const permissions = [], legalDocs = [], stack = new Set(), tooBig = [];
+  let codeFiles = 0;
+  const otherHosts = new Map(), claims = [];
+
+  const add = (list, loc) => { if (list.length < MAX_HITS && !list.includes(loc)) list.push(loc); };
+  const addEnv = (name, loc) => { if (!envs.has(name)) envs.set(name, []); add(envs.get(name), loc); };
+
+  for (const file of walk(root)) {
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    const base = path.basename(file);
+    const ext = path.extname(file).toLowerCase();
+    configFiles.push([base, rel]);
+
+    if (isLegalDoc(rel)) { legalDocs.push(rel); }
+    const isLegal = isLegalDoc(rel); // its wording is not evidence about the app, but its imports are
+    const isEnv = /^\.env(\..+)?$/.test(base);
+    const isManifest = MANIFESTS.test(base);
+    const isNative = base === 'AndroidManifest.xml' || base === 'Info.plist' || /^app\.(json|config\.(js|ts))$/.test(base);
+    if (!isEnv && !isManifest && !isNative && !CODE.has(ext)) continue;
+    if (/\.min\.\w+$|\.d\.ts$/.test(base) || TEST_PATH.test(rel)) continue;
+
+    const text = read(file);
+    if (text === null) { tooBig.push(rel); continue; }
+
+    if (isEnv) {
+      text.split('\n').forEach((l, i) => { const m = l.match(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/); if (m) addEnv(m[1], `${rel}:${i + 1}`); });
+      continue;
+    }
+    if (isManifest) { stack.add(base); for (const p of packagesIn(base, text)) pkgs.push({ ...p, where: rel }); }
+    if (isNative) {
+      text.split('\n').forEach((l, i) => {
+        for (const m of l.matchAll(/android\.permission\.[A-Z_]+|com\.google\.android\.gms\.permission\.AD_ID|\bNS\w+UsageDescription\b/g)) {
+          if (!permissions.some((p) => p.name === m[0])) permissions.push({ name: m[0], where: `${rel}:${i + 1}` });
+        }
+      });
+    }
+    if (!CODE.has(ext)) continue;
+
+    codeFiles++;
+    const wantFields = FIELD_FILES.test(rel);
+    text.split('\n').forEach((line, i) => {
+      if (line.length > 5000 || /^\s*(\/\/|#(?!\[)|--|\*)/.test(line)) return; // minified lines and comments
+      const loc = `${rel}:${i + 1}`;
+      for (const m of line.matchAll(ENV_RE)) addEnv(m[1], loc);
+      for (const m of line.matchAll(IMPORT_RE)) imports.push({ name: m[1].toLowerCase().replace(/^package:/, ''), where: loc });
+      if (ext === '.py') { const m = line.match(PY_IMPORT_RE); if (m) imports.push({ name: m[1].split('.')[0].toLowerCase(), where: loc }); }
+      if (isLegal) return;
+      if (SENDS_RE.test(line)) for (const m of line.matchAll(URL_RE)) {
+        const host = m[1].toLowerCase();
+        if (SERVICES.some((s) => s.hosts.some((h) => host.endsWith(h.split('/')[0])))) continue;
+        if (!otherHosts.has(host)) otherHosts.set(host, []);
+        add(otherHosts.get(host), loc);
+      }
+      for (const svc of SERVICES) for (const h of svc.hosts) if (usesHost(line, h)) hostHits.push({ id: svc.id, where: loc });
+      for (const [id, , re] of SIGNALS) if (re.test(line)) add(signals[id].where, loc);
+      const claim = line.match(CLAIM);
+      if (claim && claims.length < MAX_HITS) claims.push({ text: claim[0].trim(), where: loc });
+      if (wantFields || FORM_FIELD.test(line)) for (const [label, re] of FIELDS) if (re.test(line)) add(fields[label], loc);
+    });
+  }
+
+  const services = [];
+  for (const svc of SERVICES) {
+    const installed = pkgs.filter((p) => svc.pkgs.some((k) => matchesPkg(p.name, k)));
+    const imported = imports.filter((p) => svc.pkgs.some((k) => matchesPkg(p.name, k)));
+    const hosts = hostHits.filter((h) => h.id === svc.id);
+    const files = configFiles.filter(([b]) => svc.files.includes(b));
+    const env = [...envs].filter(([n]) => { const bare = n.replace(ENV_PREFIX, ''); return svc.env.some((p) => bare.startsWith(p)); });
+    let status;
+    if (imported.length || hosts.length || files.length) status = 'used';
+    else if (installed.some((p) => !p.dev)) status = 'installed';
+    else if (env.length) status = 'hint';
+    else continue; // nothing, or only a dev dependency
+    const where = [];
+    for (const loc of [...imported.map((x) => x.where), ...hosts.map((x) => x.where), ...files.map((x) => x[1]),
+      ...installed.map((x) => x.where), ...env.map(([n, l]) => `${l[0]} (${n})`)]) add(where, loc);
+    services.push({ id: svc.id, name: svc.name, category: svc.category, status, usuallyReceives: svc.data, privacyPolicy: svc.policy, where });
+  }
+
+  return {
+    root, codeFiles, manifests: [...stack], services,
+    otherHosts: [...otherHosts].map(([host, where]) => ({ host, where })),
+    personalData: Object.entries(fields).filter(([, w]) => w.length).map(([type, where]) => ({ type, where })),
+    signals, permissions, claims, existingLegalDocs: legalDocs, skippedLargeFiles: tooBig,
+  };
+}
+
+function print(r) {
+  const out = [];
+  const list = (w) => w.join(', ');
+  out.push(`# Scan of ${path.basename(r.root)}`, '', `${r.codeFiles} source files read. Manifests: ${r.manifests.join(', ') || 'none'}.`);
+  if (r.codeFiles === 0) out.push('', 'WARNING: no source files found. Check the folder, or interview the user instead.');
+  out.push('', '## Third-party services', '');
+  if (!r.services.length) out.push('None recognised. Look for outgoing network calls by hand.');
+  for (const [status, note] of [['used', 'Used in code'], ['installed', 'In a manifest, but no import found: check it is really used'], ['hint', 'Only an environment variable: ask the user']]) {
+    const group = r.services.filter((x) => x.status === status);
+    if (!group.length) continue;
+    out.push(`### ${note}`, '');
+    for (const x of group) out.push(`- **${x.name}** [${x.id}] - ${x.category}`, `  - usually receives: ${x.usuallyReceives}`, `  - policy: ${x.privacyPolicy}`, `  - found: ${list(x.where)}`);
+    out.push('');
+  }
+  if (r.otherHosts.length) {
+    out.push('### Other addresses contacted: find out who runs each and what is sent', '');
+    for (const h of r.otherHosts) out.push(`- ${h.host}: ${list(h.where)}`);
+    out.push('');
+  }
+  out.push('## Personal data fields', '');
+  for (const f of r.personalData) out.push(`- ${f.type}: ${list(f.where)}`);
+  if (!r.personalData.length) out.push('None recognised in schemas or forms.');
+  if (r.permissions.length) { out.push('', '## Device permissions', ''); for (const p of r.permissions) out.push(`- ${p.name}: ${p.where}`); }
+  if (r.claims.length) { out.push('', '## Promises in the app itself: check that each is true', ''); for (const c of r.claims) out.push(`- "${c.text}": ${c.where}`); }
+  const sig = Object.values(r.signals);
+  out.push('', '## Features found', '', ...sig.filter((s) => s.where.length).map((s) => `- ${s.label}: ${list(s.where)}`));
+  out.push('', '## Not found (absence of a match, not proof of absence)', '', sig.filter((s) => !s.where.length).map((s) => s.label).join('; '));
+  out.push('', '## Existing legal pages', '', r.existingLegalDocs.length ? r.existingLegalDocs.map((d) => `- ${d}`).join('\n') : 'None.');
+  if (r.skippedLargeFiles.length) out.push('', `Skipped (over 1 MB): ${list(r.skippedLargeFiles)}`);
+  out.push('', 'These are leads. Open the files before stating any of this in a legal document.');
+  return out.join('\n');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  const args = process.argv.slice(2);
+  if (args.includes('--help')) { console.log('Usage: node scan.mjs [project-folder] [--json]'); process.exit(0); }
+  try {
+    const result = scan(args.find((a) => !a.startsWith('--')) ?? '.');
+    console.log(args.includes('--json') ? JSON.stringify(result, null, 2) : print(result));
+  } catch (e) { console.error(e.message); process.exit(2); }
+}

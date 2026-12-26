@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: added-tracker
+expected_outcome: |
+  Updates only the affected parts of the existing policy and flags consent and the 'do not sell or share' question.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,10 @@
+{
+  "lastReviewed": "2026-12-26",
+  "operator": { "name": "Sam Rivera", "type": "individual", "country": "Portugal", "address": "" },
+  "contact": { "privacy": "hello@crumbnote.example", "support": "hello@crumbnote.example" },
+  "audience": { "regions": ["worldwide"], "minimumAge": 16 },
+  "retention": {},
+  "payments": { "refunds": "within 14 days of a payment", "trial": "7 days" },
+  "ai": { "providers": ["openai"], "trainingOptOut": null },
+  "ignoredServices": { "mixpanel": "In package.json but never imported. Uninstall it." }
+}

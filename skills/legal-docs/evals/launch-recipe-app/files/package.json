@@ -1,0 +1,15 @@
+{
+  "name": "crumbnote",
+  "private": true,
+  "scripts": { "dev": "next dev" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "mixpanel-browser": "^2.50.0",
+    "next": "^15.0.0",
+    "openai": "^4.60.0",
+    "posthog-js": "^1.160.0",
+    "react": "^19.0.0",
+    "resend": "^4.0.0",
+    "stripe": "^17.0.0"
+  }
+}
