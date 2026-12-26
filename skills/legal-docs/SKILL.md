@@ -29,7 +29,7 @@ Run the scanner from this skill's folder against the app:
 node <skill-folder>/scripts/scan.mjs <project-folder>
 ```
 
-Then open the files it points to. It gives leads, not conclusions: an installed package may be unused, and a signal may be a false match. It knows common services only, so also look for:
+Then open the files it points to. It gives leads, not conclusions: an installed package may be unused, and a signal may be a false match. A list of sites the app blocks, links to or offers as options looks like use, but isn't. It knows common services only, so also look for:
 
 - who runs each address under "Other addresses contacted", and calls whose address is built from a variable
 - what is actually put in AI prompts, analytics events, error reports and emails. "Sends the user's journal entries to OpenAI" matters; "uses OpenAI" does not say much

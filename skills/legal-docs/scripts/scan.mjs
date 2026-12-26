@@ -16,39 +16,39 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.nuxt', '.svelte-ki
   '.expo', '.turbo', '.cache', 'dist', 'build', 'out', 'coverage', 'vendor', 'Pods', 'DerivedData', '.gradle',
   '.dart_tool', 'venv', '.venv', 'env', '__pycache__', 'target', 'site-packages',
   // Installed agent skills are not part of the app.
-  '.claude', '.codex', '.agents', '.cursor', '.gemini', '.github']);
+  '.claude', '.codex', '.agents', '.cursor', '.gemini', '.github', '.bolt']);
 const CODE = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.html', '.htm', '.ejs', '.hbs',
   '.erb', '.php', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.swift', '.m', '.dart', '.cs', '.sql', '.prisma', '.graphql']);
 const MANIFESTS = /^(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Pipfile|Gemfile|go\.mod|Cargo\.toml|composer\.json|pubspec\.yaml|Podfile|Package\.swift|build\.gradle(\.kts)?|libs\.versions\.toml|.*\.csproj)$/;
 const MAX_BYTES = 1_000_000;
 const MAX_HITS = 6;
 const TEST_PATH = /(^|\/)(__tests__|__mocks__|tests?|spec|e2e|fixtures|cypress)\/|\.(test|spec|stories)\.\w+$/i;
-export const LEGAL_PATH = /(^|\/)(legal|privacy|privacy-policy|terms|terms-of-service|tos|cookies?|cookie-policy|refunds?|refund-policy|dmca|eula|acceptable-use|subprocessors)(\/|\.\w+$)/i;
-const LEGAL_EXT = /\.(md|mdx|html?|txt|jsx|tsx|vue|svelte|astro)$/i;
+export const LEGAL_PATH = /(^|\/)(legal|privacy|privacy-policy|terms|terms-of-service|tos|cookies?|cookie-policy|refunds?|refund-policy|dmca|eula|acceptable-use|subprocessors)(\/|\.\w+$)|(^|\/)(privacy|terms|cookies?|refunds?)[-_]?(policy|of[-_]?(service|use)|and[-_]?conditions|page|screen|view)\w*\.\w+$/i;
+export const LEGAL_EXT = /\.(md|mdx|html?|txt|jsx|tsx|vue|svelte|astro|dart|swift|kt|php|erb|ejs|hbs)$/i;
 export const isLegalDoc = (rel) => LEGAL_PATH.test(rel) && LEGAL_EXT.test(rel);
 
 // Things that change what the documents must say. `absent` is what to consider if nothing is found.
 const SIGNALS = [
-  ['accounts', 'User accounts', /\b(signUp|signInWith\w*|createUserWithEmailAndPassword|sign_up|NextAuth|betterAuth|useSession|passport\.authenticate|create_user|registerUser)\b/],
+  ['accounts', 'User accounts', /\b(signUp|signInWith\w*|createUserWithEmailAndPassword|sign_up|NextAuth|betterAuth|useSession|passport\.authenticate|create_user|registerUser|login_user|flask_login)\b|type=["']password["']/],
   ['account-deletion', 'Account deletion', /\b(delete_?(my_?)?(account|user)|destroy_?(account|user)|close_?account|user\.delete\(|users?\.destroy)\b|delete[- ](my |your )?account/i],
   ['data-export', 'Data export', /\b(export_?(my_?)?(user_?)?data|download_?(my_?)?data|takeout)\b|(export|download) (my|your) data/i],
-  ['subscriptions', 'Subscriptions or recurring billing', /mode:\s*['"]subscription['"]|\b(subscriptions?\.(create|update|retrieve|list)|customer\.subscription|trial_period_days|recurring)\b|[$€£₹]\s?\d[\d.,]*\s*(\/|per |a )\s*(month|mo|year|yr)\b/i],
+  ['subscriptions', 'Subscriptions or recurring billing', /mode:\s*['"]subscription['"]|\b(subscriptions?\.(create|update|retrieve|list)|customer\.subscription|trial_period_days)\b|\brecurring['"]?\s*[:=]|[$€£₹]\s?\d[\d.,]*\s*(\/|per |a )\s*(month|mo|year|yr)\b/i],
   ['cancel-subscription', 'Cancelling a subscription', /cancel_?at_?period_?end|billing_?portal|cancel_?(subscription|plan)|\bsubscriptions\.cancel\b/i],
   ['one-off-payments', 'One-off payments', /mode:\s*['"]payment['"]|\bpayment_?intents?\.create\b/i],
   ['uploads', 'File uploads', /type=["']file["']|\b(upload_?file|multer|formidable|createPresignedPost|getSignedUrl|put_object|ImagePicker|DocumentPicker)\b|\.storage\s*\.from\(/i],
-  ['user-content', 'Content users post for others to see', /\b(posts?|comments?|reviews?|messages?|threads?)\.(create|insert)|from\(['"](posts|comments|reviews|messages|threads)['"]\)|(create table|model|class)\s+(if not exists\s+)?["`]?(public\.)?(posts?|comments?|reviews?|messages?)\b/i],
+  ['user-content', 'Content users post for others to see', /\b(posts?|comments?|reviews?)\.(create|insert)(_?(one|many))?\b|\bmessages?\.insert|from\(['"](posts|comments|reviews|messages|threads)['"]\)|(create table|model|class)\s+(if not exists\s+)?["`]?(public\.)?(posts?|comments?|reviews?|messages?)\b(?!\(BaseModel)/i],
   ['moderation', 'Reporting, blocking or moderation', /\b(report_?(user|post|content|comment)|block_?user|moderation|flag_?content)\b/i],
   ['ai-output', 'AI-generated output', /\b(generateText|streamText|generateObject|chat\.completions|messages\.(create|stream)|responses\.create|generateContent|images\.generate)\b/],
   ['cookies', 'Cookies', /document\.cookie|\b(setCookie|set_cookie|cookies\(\)|js-cookie|res\.cookie)\b/],
   ['local-storage', 'Browser or device storage', /\b(useLocalStorage|localStorage|sessionStorage|AsyncStorage|SecureStore|SharedPreferences|UserDefaults|indexedDB)\b/],
   ['cookie-consent', 'Cookie consent', /cookie_?-?(consent|banner)|CookieConsent|cookiebot|onetrust|gtag\(\s*['"]consent['"]|opt_(in|out)_capturing/i],
   ['gpc', 'Global Privacy Control', /globalPrivacyControl|sec-gpc/i],
-  ['session-recording', 'Session recording', /session_?recording|replayIntegration|\bReplay\(|disable_session_recording/i],
+  ['session-recording', 'Session recording', /session_?recording|replayIntegration|new (Sentry\.)?Replay\(|disable_session_recording/i],
   ['location', 'Precise location', /navigator\.geolocation|getCurrentPosition|requestForegroundPermissions|CLLocationManager|FusedLocationProvider|\bGeolocator\b/],
   ['camera-mic', 'Camera or microphone', /getUserMedia|MediaRecorder|AVCaptureSession|expo-camera|CameraX|Audio\.Recording|SpeechRecognition/],
   ['contacts', 'Contacts', /expo-contacts|CNContactStore|ContactsContract|navigator\.contacts/],
-  ['health', 'Health data', /HealthKit|HKHealthStore|Health Connect|HealthConnectClient|google_fit|react-native-health/],
-  ['biometrics', 'Face, voice or fingerprint recognition', /face-api|faceLandmark|face_?recognition|FaceDetector|voice_?print|voice_?clone|Rekognition/i],
+  ['health', 'Health data', /HealthKit|HKHealthStore|Health Connect|HealthConnectClient|google_fit|react-native-health|\b(mood|stress|anxiety|depression|symptom|period|cycle|sleep)_?(log|entry|entries|score|level|tracker|assessment)s?\b|\b(PHQ-?9|GAD-?7|PSS-?10|perceived stress)\b/i],
+  ['biometrics', 'Face, voice or fingerprint recognition', /face-api|faceLandmark|face_?recognition|FaceDetector|voice_?print|voices?[\/_-]?(clone|cloning|add)\b|Rekognition/i],
   ['ad-tracking', 'Ad tracking permission or advertising ID', /requestTrackingAuthorization|ATTrackingManager|expo-tracking-transparency|AdvertisingIdClient/],
   ['push', 'Push notifications', /\b(getExpoPushTokenAsync|registerForRemoteNotifications|PushManager|pushManager\.subscribe|FirebaseMessaging|getToken\(messaging)/],
   ['marketing-email', 'Newsletter or marketing email', /newsletter|mailing_?list|marketing_?(email|opt)|waitlist/i],
@@ -56,7 +56,7 @@ const SIGNALS = [
   ['age-check', 'Age check', /\b(date_?of_?birth|birth_?date|dob|age_?gate|min_?age|verify_?age|is_?over_?(13|16|18))\b/i],
   ['children', 'Aimed at children or schools', /\b(for kids|for children|parental_?consent|parent_?email|child_?(name|profile)|classroom|student_?(name|id|email))\b/i],
   ['terms-acceptance', 'Accepting the terms at sign-up', /(agree|accept)[^\n]{0,60}(terms|privacy)|terms_?accepted|accepted_?terms/i],
-  ['retention', 'Automatic clean-up of old data', /\b(expires_?at|ttl|expireAfterSeconds|purge|retention|delete_?old)\b/i],
+  ['retention', 'Automatic clean-up of old data', /\b(expireAfterSeconds|(?<!@)retention|delete_?old|purge_?(old|expired|users?|data))\b/i],
 ];
 
 // Field names that mean personal data is stored or collected.
@@ -79,16 +79,22 @@ const FIELD_FILES = /\.(prisma|sql|graphql)$|schema|model|entity|entities|migrat
 
 const ENV_RE = /(?:process\.env\.|import\.meta\.env\.|Deno\.env\.get\(\s*['"]|os\.environ(?:\.get)?[[(]\s*['"]|os\.getenv\(\s*['"]|ENV\[['"]|env\(\s*['"])([A-Z][A-Z0-9_]+)/g;
 const IMPORT_RE = /(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)['"]([^'"]+)['"]/g;
-const PY_IMPORT_RE = /^\s*(?:from|import)\s+([\w.]+)/;
+const PY_IMPORT_RE = /^\s*(?:from|import)\s+([\w.]+)(?:\s+import\s+(\w+))?/;
+// Deno and browser imports carry the package name in a URL: https://esm.sh/stripe@18, npm:resend@2
+const pkgName = (spec) => spec.toLowerCase().replace(/^package:/, '')
+  .replace(/^(https?:\/\/(esm\.sh|cdn\.skypack\.dev|cdn\.jsdelivr\.net\/npm|unpkg\.com)\/|npm:|jsr:)/, '').replace(/(?<=[^/])@[\d^~v][^/]*/, '');
+// The AI SDK routes through Vercel's gateway without a package of its own.
+const AI_GATEWAY = /\bimport\b.*\bgateway\b.*\bfrom\s+['"]ai['"]/;
 const ENV_PREFIX = /^(NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_|NUXT_PUBLIC_|NUXT_|PUBLIC_|GATSBY_)/;
 
 // Links to a vendor's policy or docs do not mean the vendor is in use.
 const usesHost = (line, host) => {
   const at = line.indexOf(host);
-  return at >= 0 && !/^\/(privacy|legal|terms|policies|docs)\b/.test(line.slice(at + host.length));
+  return at >= 0 && !line.includes('hacker-news.firebaseio.com') && // a public news feed, not the app's Firebase
+    !/^\/(privacy|legal|terms|policies|docs)\b/.test(line.slice(at + host.length));
 };
 // Addresses the app may send data to that are not in the service list.
-const SENDS_RE = /\b(fetch|axios|requests?\.(get|post|put)|httpx|XMLHttpRequest|WebSocket|sendBeacon|http\.(get|post)|baseURL|base_url|api_?(url|host|base))\b|<(script|iframe|form|img)\b|\.src\s*=/i;
+const SENDS_RE = /\b(fetch|axios|requests?\.(get|post|put)|httpx|XMLHttpRequest|WebSocket|sendBeacon|http\.(get|post)|baseURL|base_url|api_?(url|host|base))\b|<(script|iframe|form|img)\b|\.src\s*=|_?(base|api)_?url\b|:\/\/api\.|:\/\/[^\s'"`]+\/v\d+(beta\d*)?\//i;
 const URL_RE = /\b(?:https?|wss?):\/\/([a-z0-9.-]+\.[a-z]{2,})/gi;
 
 const matchesPkg = (found, pkg) => found === pkg || found.startsWith(pkg + '/') || found.startsWith(pkg + ':')
@@ -154,6 +160,15 @@ export function scan(root) {
     const isEnv = /^\.env(\..+)?$/.test(base);
     const isManifest = MANIFESTS.test(base);
     const isNative = base === 'AndroidManifest.xml' || base === 'Info.plist' || /^app\.(json|config\.(js|ts))$/.test(base);
+    if (base === 'manifest.json') { // browser extension
+      try {
+        const j = JSON.parse(read(file));
+        if (j.manifest_version) for (const name of new Set([...(j.permissions ?? []), ...(j.host_permissions ?? []), ...(j.content_scripts ?? []).flatMap((c) => c.matches ?? [])])) {
+          if (typeof name === 'string' && !permissions.some((p) => p.name === name)) permissions.push({ name, where: rel });
+        }
+      } catch { /* not an extension manifest */ }
+      continue;
+    }
     if (!isEnv && !isManifest && !isNative && !CODE.has(ext)) continue;
     if (/\.min\.\w+$|\.d\.ts$/.test(base) || TEST_PATH.test(rel)) continue;
 
@@ -180,8 +195,9 @@ export function scan(root) {
       if (line.length > 5000 || /^\s*(\/\/|#(?!\[)|--|\*)/.test(line)) return; // minified lines and comments
       const loc = `${rel}:${i + 1}`;
       for (const m of line.matchAll(ENV_RE)) addEnv(m[1], loc);
-      for (const m of line.matchAll(IMPORT_RE)) imports.push({ name: m[1].toLowerCase().replace(/^package:/, ''), where: loc });
-      if (ext === '.py') { const m = line.match(PY_IMPORT_RE); if (m) imports.push({ name: m[1].split('.')[0].toLowerCase(), where: loc }); }
+      for (const m of line.matchAll(IMPORT_RE)) imports.push({ name: pkgName(m[1]), where: loc });
+      if (AI_GATEWAY.test(line)) hostHits.push({ id: 'vercel-ai-gateway', where: loc });
+      if (ext === '.py') { const m = line.match(PY_IMPORT_RE); if (m) { const full = m[1].toLowerCase(); imports.push({ name: full.split('.')[0], where: loc }); if (full.startsWith('google')) imports.push({ name: `${full}.${(m[2] ?? '').toLowerCase()}`.replace(/\.$/, '').replaceAll('.', '-'), where: loc }); } }
       if (isLegal) return;
       if (SENDS_RE.test(line)) for (const m of line.matchAll(URL_RE)) {
         const host = m[1].toLowerCase();
@@ -191,7 +207,7 @@ export function scan(root) {
       }
       for (const svc of SERVICES) for (const h of svc.hosts) if (usesHost(line, h)) hostHits.push({ id: svc.id, where: loc });
       for (const [id, , re] of SIGNALS) if (re.test(line)) add(signals[id].where, loc);
-      const claim = line.match(CLAIM);
+      const claim = !/\b(no|not|cannot|can't)\b[^.]*\b(100%|completely|totally)/i.test(line) && line.match(CLAIM);
       if (claim && claims.length < MAX_HITS) claims.push({ text: claim[0].trim(), where: loc });
       if (wantFields || FORM_FIELD.test(line)) for (const [label, re] of FIELDS) if (re.test(line)) add(fields[label], loc);
     });
@@ -215,6 +231,17 @@ export function scan(root) {
     services.push({ id: svc.id, name: svc.name, category: svc.category, status, usuallyReceives: svc.data, privacyPolicy: svc.policy, where });
   }
 
+  const byId = (id) => services.find((x) => x.id === id);
+  // Cloudflare R2 is used through Amazon's S3 library.
+  const aws = byId('aws'), r2 = [...envs].find(([n]) => /^R2_/.test(n));
+  if (aws && r2 && ![...envs.keys()].some((n) => n.startsWith('AWS_')) && !hostHits.some((h) => h.id === 'aws')) {
+    aws.status = 'installed';
+    byId('cloudflare').status = 'used';
+  }
+  // Several hosts' config files side by side are deployment options, not proof of use.
+  const byFile = services.filter((x) => x.category === 'Hosting' && x.status === 'used' && x.where.every((w) => configFiles.some(([, rel]) => rel === w)));
+  if (byFile.length > 1) for (const x of byFile) x.status = 'hint';
+
   return {
     root, codeFiles, manifests: [...stack], services,
     otherHosts: [...otherHosts].map(([host, where]) => ({ host, where })),
@@ -230,7 +257,7 @@ function print(r) {
   if (r.codeFiles === 0) out.push('', 'WARNING: no source files found. Check the folder, or interview the user instead.');
   out.push('', '## Third-party services', '');
   if (!r.services.length) out.push('None recognised. Look for outgoing network calls by hand.');
-  for (const [status, note] of [['used', 'Used in code'], ['installed', 'In a manifest, but no import found: check it is really used'], ['hint', 'Only an environment variable: ask the user']]) {
+  for (const [status, note] of [['used', 'Used in code'], ['installed', 'Library found, but not clear that the service is used: check'], ['hint', 'Only an environment variable or config file: ask the user']]) {
     const group = r.services.filter((x) => x.status === status);
     if (!group.length) continue;
     out.push(`### ${note}`, '');
@@ -245,7 +272,7 @@ function print(r) {
   out.push('## Personal data fields', '');
   for (const f of r.personalData) out.push(`- ${f.type}: ${list(f.where)}`);
   if (!r.personalData.length) out.push('None recognised in schemas or forms.');
-  if (r.permissions.length) { out.push('', '## Device permissions', ''); for (const p of r.permissions) out.push(`- ${p.name}: ${p.where}`); }
+  if (r.permissions.length) { out.push('', '## Device or browser permissions', ''); for (const p of r.permissions) out.push(`- ${p.name}: ${p.where}`); }
   if (r.claims.length) { out.push('', '## Promises in the app itself: check that each is true', ''); for (const c of r.claims) out.push(`- "${c.text}": ${c.where}`); }
   const sig = Object.values(r.signals);
   out.push('', '## Features found', '', ...sig.filter((s) => s.where.length).map((s) => `- ${s.label}: ${list(s.where)}`));

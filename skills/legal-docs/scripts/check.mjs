@@ -10,10 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { scan } from './scan.mjs';
+import { scan, LEGAL_EXT } from './scan.mjs';
 import { SERVICES } from './services.mjs';
 
-const DOC_EXT = /\.(md|mdx|html?|txt|jsx|tsx|vue|svelte|astro)$/i;
 // Working notes for the owner, not published documents.
 const NOT_A_DOC = /(^|[\\/])((LEGAL-REVIEW|README)\.md$|legal[\\/]internal[\\/])/i;
 
@@ -40,7 +39,7 @@ export function check({ root, docs, facts }) {
   const files = [];
   const collect = (p) => {
     if (fs.statSync(p).isDirectory()) { for (const n of fs.readdirSync(p).sort()) if (n !== 'node_modules') collect(path.join(p, n)); }
-    else if (DOC_EXT.test(p) && !NOT_A_DOC.test(p)) files.push(p);
+    else if (LEGAL_EXT.test(p) && !NOT_A_DOC.test(p)) files.push(p);
   };
   if (!fs.existsSync(docs)) throw new Error(`Docs not found: ${docs}`);
   collect(docs);
@@ -54,9 +53,10 @@ export function check({ root, docs, facts }) {
 
   const loaded = files.map((f) => ({ rel: path.relative(root, f).split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') }));
   for (const { rel, text } of loaded) {
-    text.split('\n').forEach((line, i) => {
+    text.split('\n').forEach((line, i, lines) => {
+      const before = lines.slice(Math.max(0, i - 2), i).join(' '); // a sentence can start on an earlier line
       for (const m of line.matchAll(PLACEHOLDER)) errors.push(`${rel}:${i + 1} still has a placeholder: ${m[0]}`);
-      for (const [re, why] of RISKY) if (re.test(line)) warnings.push(`${rel}:${i + 1} ${why}`);
+      for (const [re, why] of RISKY) if (re.test(line) && re.test(`${before} ${line}`.trim())) warnings.push(`${rel}:${i + 1} ${why}`);
     });
   }
 

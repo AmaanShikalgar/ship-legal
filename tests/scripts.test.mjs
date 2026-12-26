@@ -207,3 +207,53 @@ test('check finds docs from any folder and accepts a missing facts file', () => 
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /No facts file/);
 });
+
+// The cases below come from running the scripts on real public apps.
+test('reads URL and Python submodule imports', () => {
+  const s = status(scan(app({
+    'supabase/functions/pay/index.ts': "import Stripe from \"https://esm.sh/stripe@18.5.0\";\nimport { createClient } from 'npm:@supabase/supabase-js@2';",
+    'ai.py': 'from google import genai',
+    'chat.ts': "import { streamText, gateway } from 'ai';",
+  })));
+  assert.deepEqual(s, { stripe: 'used', supabase: 'used', 'google-ai': 'used', 'vercel-ai-gateway': 'used' });
+});
+
+test('mobile privacy screens are documents, not evidence', () => {
+  const files = { 'lib/screens/privacy_policy_screen.dart': "Text('We do not aim this app at anyone under 13. Not for children. Contact: [insert email]')" };
+  const r = scan(app(files));
+  assert.deepEqual(r.existingLegalDocs, Object.keys(files));
+  assert.equal(r.signals.children.where.length, 0);
+  const root = app(files);
+  assert.match(check({ root, docs: path.join(root, 'lib/screens/privacy_policy_screen.dart') }).errors[0], /placeholder/);
+});
+
+test('R2 through the S3 library is Cloudflare, and rival host configs are only hints', () => {
+  const s = status(scan(app({
+    'store.ts': "import { S3Client } from '@aws-sdk/client-s3'", '.env.example': 'R2_BUCKET=', 'render.yaml': '', 'railway.json': '{}',
+  })));
+  assert.deepEqual(s, { aws: 'installed', cloudflare: 'used', render: 'hint', railway: 'hint' });
+  assert.equal(status(scan(app({ 'vercel.json': '{}' }))).vercel, 'used');
+});
+
+test('a disclaimer split over lines is not a promise, and AI messages are not user posts', () => {
+  const warn = (t) => run({ 'legal/privacy-policy.md': t }).warnings.filter((w) => /level of security/.test(w)).length;
+  assert.equal(warn('However, no data transmission\nover the internet is completely secure, so we cannot promise it.'), 0);
+  assert.equal(warn('We care.\nYour data is completely secure with us.'), 1);
+  const r = scan(app({ 'a.ts': 'const r = await client.messages.create({})\nif (post.created) replay(x)' }));
+  assert.equal(r.signals['user-content'].where.length + r.signals['session-recording'].where.length, 0);
+});
+
+test('reports browser extension permissions and hosts kept in constants', () => {
+  const r = scan(app({
+    'manifest.json': JSON.stringify({ manifest_version: 3, permissions: ['storage'], content_scripts: [{ matches: ['<all_urls>'] }] }),
+    'mod.dart': "static const String _baseUrl = 'https://api.unknown-host.ai';",
+  }));
+  assert.deepEqual(r.permissions.map((p) => p.name), ['storage', '<all_urls>']);
+  assert.equal(r.otherHosts[0].host, 'api.unknown-host.ai');
+});
+
+test('voice cloning is biometric, and a public news feed is not Firebase', () => {
+  const r = scan(app({ 'a.ts': "await fetch('https://api.elevenlabs.io/v1/voices/add')", 'b.py': "get('https://hacker-news.firebaseio.com/v0/item')" }));
+  assert.equal(r.signals.biometrics.where.length, 1);
+  assert.deepEqual(status(r), { elevenlabs: 'used' });
+});
