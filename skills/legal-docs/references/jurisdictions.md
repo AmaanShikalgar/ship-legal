@@ -64,7 +64,7 @@ Several states also have, or are bringing in, laws that make app stores pass use
 
 ## India
 
-- **Now**: the IT Act rules of 2011 require a published privacy policy and a named grievance officer with contact details, who resolves complaints within a month. Apps hosting users' content are intermediaries under the IT Rules 2021, with their own published rules and faster deadlines.
+- **Now**: the IT Act rules of 2011 require a published privacy policy and a named grievance officer with contact details, who resolves complaints within a month. Apps hosting users' content are intermediaries under the IT Rules 2021, with their own published rules and faster deadlines. Those were cut on 20 February 2026: 3 hours for court or government removal orders, 2 hours for complaints about intimate images, 36 hours for removal complaints, and 7 days (was 15) for others.
 - **DPDP Act 2023 and Rules 2025**: notified in November 2025, in stages. The main duties, including notice, consent, security, breach reporting and rights, start about **mid-May 2027**. Build for them now: a standalone, itemised notice in plain language with the data, the purpose, how to withdraw consent, how to use rights and how to complain to the Data Protection Board; available in English or any of the 22 scheduled languages. Withdrawing must be as easy as consenting.
 - Under DPDP a child is anyone **under 18**, with verifiable parental consent needed and tracking or targeted ads to children banned, subject to exemptions.
 - **Selling online**: the Consumer Protection (E-Commerce) Rules 2020 call for the legal name, address, contact and grievance officer, plus refund and cancellation terms, to be shown.
