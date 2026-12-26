@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="120" alt="ship-legal logo: a paper boat with a section sign on its sail">
+
 # ship-legal
 
 ![A home page says "We never share your data with anyone". The code sends it to PostHog, OpenAI, Stripe and Resend. ship-legal finds the legal problems in your app's code, then writes the privacy policy, terms and the rest to match.](assets/poster.png)
