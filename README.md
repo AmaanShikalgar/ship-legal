@@ -51,7 +51,7 @@ It also knows the App Store, Google Play, Google OAuth and payment provider rule
 
 83 countries and territories, plus Quebec and 25 US states: all of the EU, the UK, the US, and much of Asia, Latin America, the Middle East and Africa. EU, UK, US and India have the most detail. Many others have a few lines.
 
-Every rule is marked. Either a published source supported it when it was last checked (26 December 2026), or it says `CONFIRM`, meaning nobody has verified it yet. **More than half still say `CONFIRM`.** The agent is told to check those before using them. It does not cover every law in the world, and if you have a source that settles one, [please send it](CONTRIBUTING.md).
+Every rule is marked. Either a published source supported it when it was last checked (26 December 2026), or it says `CONFIRM`, meaning nobody has verified it yet. **About four in ten still say `CONFIRM`**, mostly for smaller countries. The agent is told to check those before using them. It does not cover every law in the world, and if you have a source that settles one, [please send it](CONTRIBUTING.md).
 
 ## Use the scripts alone
 

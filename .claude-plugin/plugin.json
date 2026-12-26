@@ -1,6 +1,6 @@
 {
   "name": "ship-legal",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Drafts legal documents for an app from what its code really does, and reports where the two disagree.",
   "author": { "name": "Amaan Shikalgar" },
   "license": "MIT",
