@@ -8,13 +8,14 @@
 // env       environment variable prefixes, after NEXT_PUBLIC_ / VITE_ etc. are removed
 // hosts     domains that show up in source when there is no package
 // files     config files that prove the service is in use
+// drivers   packages that also work without the vendor (a database you host yourself): reported as unclear
 // data      what it USUALLY receives. A prompt to go and check, not a fact about the app.
 // policy    vendor privacy policy
 // common    true if the name is an everyday word (skips the "stale mention" check)
 
 const s = (id, name, category, data, policy, match = {}) => ({
   id, name, category, data, policy,
-  aliases: [], pkgs: [], env: [], hosts: [], files: [], common: false,
+  aliases: [], pkgs: [], env: [], hosts: [], files: [], drivers: [], common: false,
   ...match,
 });
 
@@ -31,11 +32,13 @@ export const SERVICES = [
   s('planetscale', 'PlanetScale', 'Database', 'everything stored in the database', 'https://planetscale.com/legal/privacy',
     { pkgs: ['@planetscale/database'], env: ['PLANETSCALE_'], hosts: ['psdb.cloud'] }),
   s('mongodb-atlas', 'MongoDB Atlas', 'Database', 'everything stored in the database', 'https://www.mongodb.com/legal/privacy-policy',
-    { aliases: ['MongoDB'], hosts: ['mongodb.net'], env: ['MONGODB_ATLAS_'] }),
+    { aliases: ['MongoDB'], drivers: ['mongodb', 'mongoose', 'pymongo', 'motor', 'mongoengine', 'mongoid', 'mongo', 'go.mongodb.org/mongo-driver', 'org.mongodb'], hosts: ['mongodb.net'], env: ['MONGODB_', 'MONGO_'] }),
   s('upstash', 'Upstash', 'Database, cache and rate limiting', 'cached data, IP address used for rate limiting', 'https://upstash.com/trust/privacy.pdf',
     { pkgs: ['@upstash/redis', '@upstash/ratelimit', '@upstash/qstash'], env: ['UPSTASH_'], hosts: ['upstash.io'] }),
   s('aws', 'Amazon Web Services', 'Cloud hosting and storage', 'stored files and data, IP address', 'https://aws.amazon.com/privacy/',
     { aliases: ['AWS', 'Amazon S3', 'Amazon SES'], pkgs: ['@aws-sdk', 'aws-sdk', 'boto3', 'aws-amplify', 'aws-sdk-s3'], env: ['AWS_'], hosts: ['amazonaws.com'] }),
+  s('backblaze', 'Backblaze', 'File storage and backups', 'stored files, backups', 'https://www.backblaze.com/company/policy/privacy',
+    { aliases: ['Backblaze B2'], pkgs: ['backblaze-b2', 'b2sdk'], env: ['BACKBLAZE_', 'B2_'], hosts: ['backblazeb2.com'] }),
   s('google-cloud', 'Google Cloud', 'Cloud hosting and storage', 'stored files and data, IP address', 'https://cloud.google.com/terms/cloud-privacy-notice',
     { pkgs: ['@google-cloud', 'google-cloud-storage'], env: ['GCP_', 'GOOGLE_CLOUD_'] }),
   s('cloudinary', 'Cloudinary', 'Image and video storage', 'uploaded media', 'https://cloudinary.com/privacy',
@@ -170,6 +173,8 @@ export const SERVICES = [
   // Messaging and support
   s('resend', 'Resend', 'Email delivery', 'email address, email contents', 'https://resend.com/legal/privacy-policy',
     { pkgs: ['resend'], env: ['RESEND_'], hosts: ['api.resend.com'], common: true }),
+  s('zeptomail', 'Zoho ZeptoMail', 'Email delivery', 'email address, email contents', 'https://www.zoho.com/privacy.html',
+    { aliases: ['ZeptoMail'], pkgs: ['zeptomail'], env: ['ZEPTOMAIL_', 'ZEPTO_'], hosts: ['api.zeptomail.', 'smtp.zeptomail.'] }),
   s('sendgrid', 'Twilio SendGrid', 'Email delivery', 'email address, email contents', 'https://www.twilio.com/en-us/legal/privacy',
     { aliases: ['SendGrid'], pkgs: ['@sendgrid', 'sendgrid'], env: ['SENDGRID_'], hosts: ['api.sendgrid.com'] }),
   s('postmark', 'Postmark', 'Email delivery', 'email address, email contents', 'https://postmarkapp.com/privacy-policy',

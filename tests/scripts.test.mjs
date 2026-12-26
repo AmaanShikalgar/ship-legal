@@ -257,3 +257,38 @@ test('voice cloning is biometric, and a public news feed is not Firebase', () =>
   assert.equal(r.signals.biometrics.where.length, 1);
   assert.deepEqual(status(r), { elevenlabs: 'used' });
 });
+
+test('skips second build folders and folders git ignores, but still reads .env and native folders', () => {
+  const pay = "import Stripe from 'stripe'";
+  const r = scan(app({
+    '.gitignore': '# x\n.env\n/notes/\ntmp-*\nandroid/\ngen/*\n!gen/keep\n', '.git/info/exclude': '.tool/\n',
+    '.next-e2e/a.js': pay, 'notes/a.js': pay, 'src/tmp-1/a.js': pay, '.tool/a.js': pay, 'gen/other/a.js': pay,
+    'src/notes/a.js': "import { Resend } from 'resend'", 'gen/keep/a.js': "import OpenAI from 'openai'",
+    'android/app/AndroidManifest.xml': 'android.permission.CAMERA', '.env': 'TWILIO_SID=x',
+  }));
+  assert.deepEqual(status(r), { openai: 'used', resend: 'used', twilio: 'hint' });
+  assert.deepEqual(r.ignoredFolders.sort(), ['.tool', 'gen/other', 'notes', 'src/tmp-1']);
+  assert.equal(r.permissions.length, 1);
+});
+
+test('a database driver is unclear, not proof of the vendor, and ZeptoMail is known', () => {
+  const r = scan(app({ 'package.json': '{"dependencies":{"mongodb":"7"}}', 'db.js': "import { MongoClient } from 'mongodb'", 'mail.js': "fetch('https://api.zeptomail.in/v1.1/email')" }));
+  assert.deepEqual(status(r), { 'mongodb-atlas': 'installed', zeptomail: 'used' });
+  assert.equal(r.otherHosts.length, 0);
+  assert.equal(status(scan(app({ 'db.js': "connect('mongodb+srv://x.mongodb.net')" })))['mongodb-atlas'], 'used');
+});
+
+test('S3 library with its own storage address may not be Amazon', () => {
+  const s3 = "import { S3Client } from '@aws-sdk/client-s3'\n";
+  const own = scan(app({ 'b.js': s3 + 'new S3Client({\n  endpoint: url })' }));
+  assert.equal(status(own).aws, 'installed');
+  assert.match(own.services[0].note, /b\.js:3/);
+  assert.equal(status(scan(app({ 'b.js': s3 + 'new S3Client({})' }))).aws, 'used');
+  assert.equal(status(scan(app({ 'b.js': s3 + 'new S3Client({ endpoint: url })', 'c.js': "import { SESClient } from '@aws-sdk/client-ses'" }))).aws, 'used');
+});
+
+test('orders and payment links are one-off payments, sorting is not', () => {
+  const found = (t) => scan(app({ 'a.js': t })).signals['one-off-payments'].where.length;
+  for (const t of ['await createOrder({ amount })', 'razorpay.orders.create({})', 'stripe.paymentLinks.create({})', 'createOrder: (data, actions) => x']) assert.equal(found(t), 1, t);
+  for (const t of ['const sortOrder = 1', 'subscriptions.create({})', 'const { createOrderBy } = q']) assert.equal(found(t), 0, t);
+});

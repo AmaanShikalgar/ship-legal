@@ -42,7 +42,7 @@ Then open the files it points to. It gives leads, not conclusions: an installed 
 
 No code (a no-code app, or only an idea)? Skip to the questions. Ask about each area above, plus which plugins are installed, how the mobile app is built, and how long the platform keeps backups.
 
-If legal pages already exist, read them. This is then an update: keep the wording the user or their lawyer chose, change what is wrong or missing, and show what changed and why.
+If legal pages already exist, read them, and test every promise in them against the code: each "we email you when", "we delete", "you can" and "after N days". The scripts can't do this. Look for the code that does it, for everyone the sentence covers. A promise kept for some people only, or never built, is a gap to report. This is then an update: keep the wording the user or their lawyer chose, change what is wrong or missing, and show what changed and why.
 
 ## 2. Ask, once
 

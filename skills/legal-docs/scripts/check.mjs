@@ -73,7 +73,7 @@ export function check({ root, docs, facts }) {
     if ([def.name, ...def.aliases].some((n) => (def.common ? mentionsExact : mentions)(disclosed, n))) continue;
     const msg = `${svc.name} is not named in the privacy policy (${svc.where[0]})`;
     if (svc.status === 'used') errors.push(msg);
-    else warnings.push(`${msg}. Unconfirmed: name it, or add "${svc.id}" to ignoredServices with a reason`);
+    else warnings.push(`${msg}. Unconfirmed: name it, or add "${svc.id}" to ignoredServices with a reason${svc.note ? `. Note: ${svc.note}` : ''}`);
   }
   const ads = result.services.filter((s) => s.status === 'used' && !(s.id in ignored) && /advertis/i.test(s.category));
   if (ads.length) for (const { rel, text } of loaded) text.split('\n').forEach((line, i) => {

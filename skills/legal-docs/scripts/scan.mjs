@@ -17,6 +17,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.nuxt', '.svelte-ki
   '.dart_tool', 'venv', '.venv', 'env', '__pycache__', 'target', 'site-packages',
   // Installed agent skills are not part of the app.
   '.claude', '.codex', '.agents', '.cursor', '.gemini', '.github', '.bolt']);
+const BUILD_DIR = /^\.(next|nuxt|output|svelte-kit|vercel|expo|turbo)[-_.]/; // a second build folder, such as .next-e2e
 const CODE = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.html', '.htm', '.ejs', '.hbs',
   '.erb', '.php', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.swift', '.m', '.dart', '.cs', '.sql', '.prisma', '.graphql']);
 const MANIFESTS = /^(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Pipfile|Gemfile|go\.mod|Cargo\.toml|composer\.json|pubspec\.yaml|Podfile|Package\.swift|build\.gradle(\.kts)?|libs\.versions\.toml|.*\.csproj)$/;
@@ -34,7 +35,7 @@ const SIGNALS = [
   ['data-export', 'Data export', /\b(export_?(my_?)?(user_?)?data|download_?(my_?)?data|takeout)\b|(export|download) (my|your) data/i],
   ['subscriptions', 'Subscriptions or recurring billing', /mode:\s*['"]subscription['"]|\b(subscriptions?\.(create|update|retrieve|list)|customer\.subscription|trial_period_days)\b|\brecurring['"]?\s*[:=]|[$€£₹]\s?\d[\d.,]*\s*(\/|per |a )\s*(month|mo|year|yr)\b/i],
   ['cancel-subscription', 'Cancelling a subscription', /cancel_?at_?period_?end|billing_?portal|cancel_?(subscription|plan)|\bsubscriptions\.cancel\b/i],
-  ['one-off-payments', 'One-off payments', /mode:\s*['"]payment['"]|\bpayment_?intents?\.create\b/i],
+  ['one-off-payments', 'One-off payments', /mode:\s*['"]payment['"]|\b(payment_?(intents?|links?)|razorpay\w*\.orders?|client\.order)\.create\b|\bcreate_?(razorpay_?|paypal_?)?order\s*[(:=]/i],
   ['uploads', 'File uploads', /type=["']file["']|\b(upload_?file|multer|formidable|createPresignedPost|getSignedUrl|put_object|ImagePicker|DocumentPicker)\b|\.storage\s*\.from\(/i],
   ['user-content', 'Content users post for others to see', /\b(posts?|comments?|reviews?)\.(create|insert)(_?(one|many))?\b|\bmessages?\.insert|from\(['"](posts|comments|reviews|messages|threads)['"]\)|(create table|model|class)\s+(if not exists\s+)?["`]?(public\.)?(posts?|comments?|reviews?|messages?)\b(?!\(BaseModel)/i],
   ['moderation', 'Reporting, blocking or moderation', /\b(report_?(user|post|content|comment)|block_?user|moderation|flag_?content)\b/i],
@@ -100,16 +101,40 @@ const URL_RE = /\b(?:https?|wss?):\/\/([a-z0-9.-]+\.[a-z]{2,})/gi;
 const matchesPkg = (found, pkg) => found === pkg || found.startsWith(pkg + '/') || found.startsWith(pkg + ':')
   || (pkg.startsWith('com.') && found.startsWith(pkg + '.'));
 
-function walk(root) {
+// What git ignores is generated or private to one person, not the app. Only folders are skipped this way:
+// ignored files such as .env still say which services are in use. android/ and ios/ are kept for their permissions.
+function ignoreRules(file, dir) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
+    const keep = l.startsWith('!');
+    const glob = l.replace(/^!/, '').replace(/\/+$/, '');
+    const re = glob.replace(/^\//, '').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/|\*\*|\*|\?/g, (g) => ({ '**/': '(.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[g]);
+    return { dir, keep, re: new RegExp(`^${glob.includes('/') ? '' : '(.*/)?'}${re}$`) };
+  });
+}
+function ignoredByGit(full, rules) {
+  if (/^(android|ios)$/.test(path.basename(full))) return false;
+  let ignored = false;
+  for (const r of rules) if (r.re.test(path.relative(r.dir, full).split(path.sep).join('/'))) ignored = !r.keep; // the last match wins, as in git
+  return ignored;
+}
+
+function walk(root, skipped = []) {
   const files = [];
-  const stack = [root];
+  const stack = [[root, ignoreRules(path.join(root, '.git/info/exclude'), root)]];
   while (stack.length) {
-    const dir = stack.pop();
+    const [dir, outer] = stack.pop();
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    const rules = entries.some((e) => e.name === '.gitignore') ? [...outer, ...ignoreRules(path.join(dir, '.gitignore'), dir)] : outer;
     for (const e of entries) {
       const full = path.join(dir, e.name);
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) stack.push(full); }
+      if (e.isDirectory()) {
+        if (SKIP_DIRS.has(e.name) || BUILD_DIR.test(e.name)) continue;
+        if (ignoredByGit(full, rules)) skipped.push(path.relative(root, full).split(path.sep).join('/'));
+        else stack.push([full, rules]);
+      }
       else if (e.isFile()) files.push(full); // symlinks are ignored on purpose
     }
   }
@@ -142,14 +167,14 @@ export function scan(root) {
   const pkgs = [], imports = [], envs = new Map(), hostHits = [], configFiles = [];
   const signals = Object.fromEntries(SIGNALS.map(([id, label]) => [id, { label, where: [] }]));
   const fields = Object.fromEntries(FIELDS.map(([label]) => [label, []]));
-  const permissions = [], legalDocs = [], stack = new Set(), tooBig = [];
+  const permissions = [], legalDocs = [], stack = new Set(), tooBig = [], ignoredFolders = [], customS3 = [];
   let codeFiles = 0;
   const otherHosts = new Map(), claims = [];
 
   const add = (list, loc) => { if (list.length < MAX_HITS && !list.includes(loc)) list.push(loc); };
   const addEnv = (name, loc) => { if (!envs.has(name)) envs.set(name, []); add(envs.get(name), loc); };
 
-  for (const file of walk(root)) {
+  for (const file of walk(root, ignoredFolders)) {
     const rel = path.relative(root, file).split(path.sep).join('/');
     const base = path.basename(file);
     const ext = path.extname(file).toLowerCase();
@@ -191,6 +216,7 @@ export function scan(root) {
 
     codeFiles++;
     const wantFields = FIELD_FILES.test(rel);
+    let endpoint;
     text.split('\n').forEach((line, i) => {
       if (line.length > 5000 || /^\s*(\/\/|#(?!\[)|--|\*)/.test(line)) return; // minified lines and comments
       const loc = `${rel}:${i + 1}`;
@@ -198,10 +224,11 @@ export function scan(root) {
       for (const m of line.matchAll(IMPORT_RE)) imports.push({ name: pkgName(m[1]), where: loc });
       if (AI_GATEWAY.test(line)) hostHits.push({ id: 'vercel-ai-gateway', where: loc });
       if (ext === '.py') { const m = line.match(PY_IMPORT_RE); if (m) { const full = m[1].toLowerCase(); imports.push({ name: full.split('.')[0], where: loc }); if (full.startsWith('google')) imports.push({ name: `${full}.${(m[2] ?? '').toLowerCase()}`.replace(/\.$/, '').replaceAll('.', '-'), where: loc }); } }
+      if (/\bendpoint(_?url)?\b['"]?\s*[:=]/i.test(line)) endpoint = loc;
       if (isLegal) return;
       if (SENDS_RE.test(line)) for (const m of line.matchAll(URL_RE)) {
         const host = m[1].toLowerCase();
-        if (SERVICES.some((s) => s.hosts.some((h) => host.endsWith(h.split('/')[0])))) continue;
+        if (SERVICES.some((s) => s.hosts.some((h) => (h.endsWith('.') ? host.startsWith(h) : host.endsWith(h.split('/')[0]))))) continue;
         if (!otherHosts.has(host)) otherHosts.set(host, []);
         add(otherHosts.get(host), loc);
       }
@@ -211,23 +238,25 @@ export function scan(root) {
       if (claim && claims.length < MAX_HITS) claims.push({ text: claim[0].trim(), where: loc });
       if (wantFields || FORM_FIELD.test(line)) for (const [label, re] of FIELDS) if (re.test(line)) add(fields[label], loc);
     });
+    if (endpoint && /@aws-sdk\/client-s3|\bboto3\b|aws-sdk/.test(text)) customS3.push(endpoint);
   }
 
   const services = [];
   for (const svc of SERVICES) {
     const installed = pkgs.filter((p) => svc.pkgs.some((k) => matchesPkg(p.name, k)));
     const imported = imports.filter((p) => svc.pkgs.some((k) => matchesPkg(p.name, k)));
+    const drivers = [...imports, ...pkgs.filter((p) => !p.dev)].filter((p) => svc.drivers.some((k) => matchesPkg(p.name, k)));
     const hosts = hostHits.filter((h) => h.id === svc.id);
     const files = configFiles.filter(([b]) => svc.files.includes(b));
     const env = [...envs].filter(([n]) => { const bare = n.replace(ENV_PREFIX, ''); return svc.env.some((p) => bare.startsWith(p)); });
     let status;
     if (imported.length || hosts.length || files.length) status = 'used';
-    else if (installed.some((p) => !p.dev)) status = 'installed';
+    else if (drivers.length || installed.some((p) => !p.dev)) status = 'installed';
     else if (env.length) status = 'hint';
     else continue; // nothing, or only a dev dependency
     const where = [];
     for (const loc of [...imported.map((x) => x.where), ...hosts.map((x) => x.where), ...files.map((x) => x[1]),
-      ...installed.map((x) => x.where), ...env.map(([n, l]) => `${l[0]} (${n})`)]) add(where, loc);
+      ...drivers.map((x) => x.where), ...installed.map((x) => x.where), ...env.map(([n, l]) => `${l[0]} (${n})`)]) add(where, loc);
     services.push({ id: svc.id, name: svc.name, category: svc.category, status, usuallyReceives: svc.data, privacyPolicy: svc.policy, where });
   }
 
@@ -238,6 +267,12 @@ export function scan(root) {
     aws.status = 'installed';
     byId('cloudflare').status = 'used';
   }
+  // So are Backblaze, MinIO and others: a storage address of its own means it may not be Amazon at all.
+  const notS3 = imports.some((p) => /^(@aws-sdk\/(?!client-s3|lib-storage|s3-)|aws-amplify)/.test(p.name));
+  if (aws?.status === 'used' && customS3.length && !notS3 && ![...envs.keys()].some((n) => n.startsWith('AWS_')) && !hostHits.some((h) => h.id === 'aws')) {
+    aws.status = 'installed';
+    aws.note = `files go to a custom storage address (${customS3[0]}): find out which company runs it and name that one`;
+  }
   // Several hosts' config files side by side are deployment options, not proof of use.
   const byFile = services.filter((x) => x.category === 'Hosting' && x.status === 'used' && x.where.every((w) => configFiles.some(([, rel]) => rel === w)));
   if (byFile.length > 1) for (const x of byFile) x.status = 'hint';
@@ -246,7 +281,7 @@ export function scan(root) {
     root, codeFiles, manifests: [...stack], services,
     otherHosts: [...otherHosts].map(([host, where]) => ({ host, where })),
     personalData: Object.entries(fields).filter(([, w]) => w.length).map(([type, where]) => ({ type, where })),
-    signals, permissions, claims, existingLegalDocs: legalDocs, skippedLargeFiles: tooBig,
+    signals, permissions, claims, existingLegalDocs: legalDocs, skippedLargeFiles: tooBig, ignoredFolders,
   };
 }
 
@@ -261,7 +296,7 @@ function print(r) {
     const group = r.services.filter((x) => x.status === status);
     if (!group.length) continue;
     out.push(`### ${note}`, '');
-    for (const x of group) out.push(`- **${x.name}** [${x.id}] - ${x.category}`, `  - usually receives: ${x.usuallyReceives}`, `  - policy: ${x.privacyPolicy}`, `  - found: ${list(x.where)}`);
+    for (const x of group) out.push(`- **${x.name}** [${x.id}] - ${x.category}`, `  - usually receives: ${x.usuallyReceives}`, `  - policy: ${x.privacyPolicy}`, `  - found: ${list(x.where)}`, ...(x.note ? [`  - note: ${x.note}`] : []));
     out.push('');
   }
   if (r.otherHosts.length) {
@@ -279,6 +314,7 @@ function print(r) {
   out.push('', '## Not found (absence of a match, not proof of absence)', '', sig.filter((s) => !s.where.length).map((s) => s.label).join('; '));
   out.push('', '## Existing legal pages', '', r.existingLegalDocs.length ? r.existingLegalDocs.map((d) => `- ${d}`).join('\n') : 'None.');
   if (r.skippedLargeFiles.length) out.push('', `Skipped (over 1 MB): ${list(r.skippedLargeFiles)}`);
+  if (r.ignoredFolders.length) out.push('', `Skipped because git ignores them (look if the app needs one): ${list(r.ignoredFolders)}`);
   out.push('', 'These are leads. Open the files before stating any of this in a legal document.');
   return out.join('\n');
 }
