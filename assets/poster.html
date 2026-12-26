@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Source of poster.png: open at 1280x640, 2x scale, and take a screenshot. -->
+<html lang="en"><meta charset="utf-8"><title>ship-legal poster</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:640px;overflow:hidden;position:relative;color:#17203a;
+ font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;
+ background:repeating-linear-gradient(#0000 0 38px,#7fa3c455 38px 40px) #fbe88a}
+body>*{position:absolute}
+.bind{inset:0 0 auto;height:40px;background:#7a1f1d}
+.margin{left:88px;top:40px;bottom:0;width:8px;border:solid #d2463c;border-width:0 2px}
+.kick{left:128px;font-size:23px;line-height:40px;color:#4a4a3c}
+h1{left:128px;top:112px;font:400 74px/80px Georgia,serif;letter-spacing:-1.5px}
+h1 s{text-decoration:none;position:relative}
+h1 s:after{content:"";position:absolute;left:-8px;right:-8px;top:46px;height:8px;background:#c9261b;border-radius:4px;transform:rotate(-3deg)}
+table{left:128px;top:320px;width:1056px;border-collapse:collapse}
+td{height:40px;padding:0;font-size:25px;line-height:40px;white-space:nowrap}
+td:first-child{font:22px/40px "Cascadia Mono",Consolas,monospace;color:#a51f16;width:430px}
+td:nth-child(2){font-weight:700;width:170px}
+.foot{inset:auto 0 0;height:120px;background:#17203a;color:#fff;padding:0 48px 0 128px;display:flex;align-items:center;gap:48px}
+.foot b{font-size:46px;letter-spacing:-.5px;white-space:nowrap}
+.foot p{font-size:25px;line-height:34px}
+.foot p span{color:#fbe88a}
+</style>
+<div class="bind"></div><div class="margin"></div>
+<p class="kick" style="top:80px">The home page says</p>
+<h1>We <s>never</s> share your data<br>with anyone.</h1>
+<p class="kick" style="top:280px">The code says</p>
+<table>
+<tr><td>lib/analytics.ts:11<td>PostHog<td>gets your email, and records your screen
+<tr><td>app/api/suggest/route.ts:13<td>OpenAI<td>gets your name and health notes
+<tr><td>app/api/checkout/route.ts:9<td>Stripe<td>gets your email
+<tr><td>app/api/webhook/route.ts:9<td>Resend<td>gets your email
+</table>
+<div class="foot"><b>ship-legal</b><p><span>Finds the legal problems in your app’s code.</span><br>Then writes the privacy policy, terms and the rest to match.</p></div>
+</html>

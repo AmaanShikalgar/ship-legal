@@ -1,10 +1,12 @@
 # ship-legal
 
-**Legal docs for your app that match what your code really does.**
+![A home page says "We never share your data with anyone". The code sends it to PostHog, OpenAI, Stripe and Resend. ship-legal finds the legal problems in your app's code, then writes the privacy policy, terms and the rest to match.](assets/poster.png)
 
-A skill for Claude Code, Codex, Cursor and other agents that support `SKILL.md`. It reads your project, asks the few things code can't answer, and drafts your privacy policy, terms, refund policy and whatever else you need, in plain language.
+**Finds the legal problems in your app's code, then writes legal docs that match what it really does.**
 
-Most generators ask you to tick boxes about your own app. If you built it with AI, you may not know that it records screens or sends users' names to OpenAI. This checks.
+A skill for Claude Code, Codex, Cursor and other agents that support `SKILL.md`. Most generators ask you to tick boxes about your own app. If you built it with AI, you may not know that it records screens or sends users' names to OpenAI. This reads the code and checks.
+
+[What it finds](#what-it-finds) · [What it writes](#what-it-writes) · [Countries](#which-countries) · [Install](#install) · [Limits](#what-it-is-not)
 
 ## Try it
 
@@ -12,13 +14,28 @@ Most generators ask you to tick boxes about your own app. If you built it with A
 make the legal docs for my app
 ```
 
-You get:
+It reads your project, asks the few things code can't answer, and gives you:
 
-- **The documents**, naming each service you use and what it receives
-- **A list of what to fix in the app**, because a policy can't promise a delete button you don't have
+- **The documents**, in plain language, naming each service you use and what it receives
+- **A review file**, for you and not for publishing, with what to fix in the app, what you still need to fill in, and what to ask a lawyer
 - **Where each claim comes from**, as `file:line` or "you told me"
-- **The rules for where your users are**, from a dated database of 80+ countries and territories and 25 US states
-- **A check for CI** that fails when someone adds a tracker the policy doesn't mention
+
+It doesn't change your app unless you ask.
+
+## What it finds
+
+| Problem | Example |
+|---|---|
+| **Broken promises** | The policy says "we delete your data", but no code does |
+| **Undisclosed sharing** | The app uses Google Analytics or an AI provider the policy never names |
+| **Tracking without consent** | Analytics or screen recording starts before anyone agrees |
+| **Deletion that doesn't delete** | The account goes, but the uploaded files stay |
+| **Exposed user data** | An endpoint trusts a user ID sent by the browser, so anyone can read someone else's data |
+| **Missing legal requirements** | What the law where your users are asks of the app itself, such as a way to cancel online |
+| **Store and payment rules** | What Apple, Google Play, Google OAuth or your payment provider can reject you for |
+| **Apps that need a lawyer first** | Children, health, lending, crypto, face recognition, gambling, dating and similar |
+
+Each finding comes with the file, why it matters and the smallest fix. Across 21 real open source apps, we confirmed by hand that 10 had a privacy policy that left out a service the app uses.
 
 See a [full example](examples/crumbnote/legal), made from [this small app](skills/legal-docs/evals/launch-recipe-app/files). The app is made up, with typical problems planted in it: an endpoint leaking health notes, screen recording without consent, and a home page claiming "we never share your data with anyone". Start with its [review](examples/crumbnote/legal/LEGAL-REVIEW.md).
 
@@ -41,11 +58,17 @@ By hand: copy `skills/legal-docs` into `~/.claude/skills/` (Claude Code) or `~/.
 
 The scripts need Node.js 18 or later and nothing else.
 
-## What it can write
+## What it writes
 
-Privacy policy, terms of service, refund policy, cookie policy, acceptable use, copyright (DMCA) page, AI disclosure, EULA. For business customers: subprocessor list, and preparation for a DPA, service agreement, SLA, NDA and security page. For your own records: processing record, impact assessment, breach plan, retention schedule, accessibility statement. It writes only the ones your app needs.
+Only the ones your app needs.
 
-It also knows the App Store, Google Play, Google OAuth and payment provider rules.
+| For | Documents |
+|---|---|
+| **Your users** | Privacy policy, terms of service, refund policy, cookie policy, acceptable use, copyright (DMCA) page, AI disclosure, EULA, accessibility statement |
+| **Business customers** | Subprocessor list, and preparation for a DPA, service agreement, SLA, NDA and security page |
+| **Your own records** | Processing record, impact assessment, breach plan, retention schedule |
+
+Already have legal pages? It tests them against the code, keeps your wording, and changes what is wrong or missing. A [script for CI](#use-the-scripts-alone) then fails the build when someone adds a tracker the policy doesn't mention.
 
 ## Which countries
 
@@ -70,7 +93,9 @@ They run on your machine, make no network requests, change nothing, and print na
 
 ## What it is not
 
-**This is not a lawyer, and the documents are not legal advice.** They are careful first drafts. The scanner knows common services and can miss others. Laws change, and the reference files say when they were last checked.
+**This is not a lawyer, and the documents are not legal advice.** They are careful first drafts. The scanner knows common services and can miss others, and it can't see settings that live outside the code. A clean result does not mean you are legally safe. Laws change, and the reference files say when they were last checked.
+
+It is not a security audit either, and it does not cover trademarks, copied content, open source licences, taxes or contracts someone sends you.
 
 Get a lawyer before launch if your app involves children, health, money, biometrics, dating, gambling, or decisions about people's jobs, credit or housing. The skill will tell you too.
 
