@@ -2,7 +2,7 @@
 
 # ship-legal
 
-![A home page says "We never share your data with anyone". The code sends it to PostHog, OpenAI, Stripe and Resend. ship-legal finds the legal problems in your app's code, then writes the privacy policy, terms and the rest to match.](assets/poster.png)
+![Your policy says one thing. Your code says another. A privacy policy reads "We never share your data with anyone", with "never" crossed out. The code sends it to PostHog, OpenAI and Stripe. ship-legal reads the code, then writes legal docs that match it.](assets/poster.png)
 
 **Finds the legal problems in your app's code, then writes legal docs that match what it really does.**
 
