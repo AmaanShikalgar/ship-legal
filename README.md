@@ -1,4 +1,4 @@
-<img src="assets/logo.svg" width="120" alt="ship-legal logo: a paper boat with a section sign on its sail">
+<img src="assets/logo.svg" width="120" alt="ship-legal logo: a set of scales between code brackets">
 
 # ship-legal
 
